@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdnjs.cloudflare.com 'sha256-IAHM2/EuGmPmQzZFe6aIYZ2uJzeb+oGV/i+HMEV17pQ='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://*.up.railway.app; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdnjs.cloudflare.com 'sha256-BlhRlMIE3l6YIyd4nBlrTubdO47qenSVnVtF7AntT5A='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://*.up.railway.app; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <title>Chill Garden – Könyvelési műszerfal</title>
@@ -249,6 +249,7 @@
       <button data-view="pending">Jóváhagyásra vár<span class="badge" id="pendBadge" style="display:none">0</span></button>
       <button data-view="entries">Tételek</button>
       <button data-view="capital">Beruházások és hitelek</button>
+      <button data-view="cashflow">Pénzforgalom</button>
       <button data-view="billing">Számlázó</button>
     </nav>
 
@@ -321,6 +322,25 @@
         <button class="btn btn-export btn-sm" data-export="capital">⬇ Excel letöltés</button>
       </div>
       <div id="capitalBody"><div class="loading">Betöltés…</div></div>
+    </section>
+
+    <!-- Cashflow: pénzforgalmi kimutatás (cash-alap, élő adatokból) -->
+    <section class="view" id="view-cashflow">
+      <h2 class="view-title">Pénzforgalom</h2>
+      <p class="view-desc">Cash-alapú kimutatás a bank (381) és pénztár (382) mozgásaiból — működési, beruházási és finanszírozási bontásban.</p>
+      <div class="toolbar">
+        <label class="mono" style="font-size:13px;color:var(--ink-soft)">Nézet:</label>
+        <select id="cfMode">
+          <option value="summary">Összefoglaló</option>
+          <option value="monthly">Havi bontás</option>
+          <option value="operative">Operatív + tagi nézet</option>
+          <option value="items">Tételes mozgás</option>
+          <option value="members">Tagi bontás</option>
+        </select>
+        <span class="spacer"></span>
+        <button class="btn btn-export btn-sm" data-export="cashflow">⬇ Excel letöltés</button>
+      </div>
+      <div id="cashflowBody"><div class="loading">Betöltés…</div></div>
     </section>
 
     <!-- Billing: számlázó (bevételekből számolt foglalás-sorok) -->
@@ -464,7 +484,7 @@ const $ = sel => document.querySelector(sel);
 const fmtFt = n => (typeof n === "number" ? n.toLocaleString("hu-HU") : n) + " Ft";
 
 // Az utoljára betöltött adatok nézetenként — ebből készül az Excel-export.
-const lastData = { summary: null, pending: null, entries: null, capital: null, billing: null };
+const lastData = { summary: null, pending: null, entries: null, capital: null, cashflow: null, billing: null };
 
 // Számla egyenlege a jellegének megfelelő előjellel (eszköz/költség: T−K, forrás/bevétel: K−T).
 function accBalance(r) {
@@ -1067,6 +1087,231 @@ async function loadBilling() {
 }
 
 /* =========================================================================
+   Pénzforgalom nézet — cash-alapú kimutatás élő adatokból.
+   Csak a pénzszámlákat (381 bank, 382 pénztár) érintő jóváhagyott tételek
+   számítanak; a pénzmozgást az ellenszámla szerint soroljuk kategóriába:
+     911/912 → működési bevétel · 561 → adók · egyéb 5xx → működési költség
+     1xx → beruházás · 471 → Kisfaludy · 472x → tagi hitel (472 gyűjtő = Anya)
+   381↔382 átvezetés és pénzmozgás nélküli tétel (pl. écs) kimarad.
+   Az időszak- és a szállás-szűrő erre a fülre is vonatkozik; nyitó egyenleg 0.
+   ========================================================================= */
+const CF_LIMIT = 1000;
+const CASH_ACCS = { "381": "Bank (381)", "382": "Pénztár (382)" };
+const CF_CATS = [
+  { key: "rev",    label: "Működési bevétel" },
+  { key: "opex",   label: "Működési költség" },
+  { key: "tax",    label: "Adók" },
+  { key: "inv",    label: "Beruházás" },
+  { key: "memIn",  label: "Tagi hitel felvétel" },
+  { key: "memOut", label: "Tagi hitel törlesztés" },
+  { key: "kfIn",   label: "Kisfaludy felvétel" },
+  { key: "kfOut",  label: "Kisfaludy törlesztés" },
+  { key: "other",  label: "Egyéb" }
+];
+const cfLabel = key => (CF_CATS.find(c => c.key === key) || {}).label || key;
+
+function cfCategory(code, flow) {
+  if (code === "911" || code === "912") return "rev";
+  if (code === "561") return "tax";
+  if (code.startsWith("5")) return "opex";
+  if (code.startsWith("1")) return "inv";
+  if (code === "471") return flow >= 0 ? "kfIn" : "kfOut";
+  if (code.startsWith("472")) return flow >= 0 ? "memIn" : "memOut";
+  return "other";
+}
+function cfMember(code) {
+  if (code === "4722") return "Apa";
+  if (code.startsWith("472")) return "Anya";   // 4721 és a 472 gyűjtő
+  return null;
+}
+
+// Tételekből pénzmozgás-sorok: egy sor = egy ellenszámla × egy pénzszámla.
+// amount előjeles: + beáramlás, − kiáramlás.
+function cashflowRows(entries) {
+  const out = [];
+  entries.forEach(en => {
+    const cash = {}, other = [];
+    (en.journal_lines || []).forEach(l => {
+      const code = String(l.account_code), amt = Number(l.amount) || 0;
+      if (CASH_ACCS[code]) cash[code] = (cash[code] || 0) + (l.side === "debit" ? amt : -amt);
+      else other.push({ code, flow: l.side === "credit" ? amt : -amt });
+    });
+    const cashAccs = Object.entries(cash).filter(([, v]) => v !== 0);
+    const cashNet = cashAccs.reduce((a, [, v]) => a + v, 0);
+    const otherSum = other.reduce((a, o) => a + o.flow, 0);
+    if (!cashAccs.length || !cashNet || !otherSum) return;
+    const scale = cashNet / otherSum;
+    other.forEach(o => {
+      const f = o.flow * scale;
+      if (!f) return;
+      cashAccs.forEach(([acc, v]) => {
+        out.push({
+          date: en.entry_date || "", month: String(en.entry_date || "").slice(0, 7),
+          cashAcc: acc, cat: cfCategory(o.code, f), counter: o.code,
+          member: cfMember(o.code), amount: f * (v / cashNet),
+          desc: en.description || "", prop: propertyOf(en)
+        });
+      });
+    });
+  });
+  return out.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+}
+
+function cashflowModel(rows, accNames) {
+  const sumBy = pred => rows.filter(pred).reduce((a, r) => a + r.amount, 0);
+  const tot = {}; CF_CATS.forEach(c => tot[c.key] = sumBy(r => r.cat === c.key));
+  const net = sumBy(() => true);
+  const fedezet = tot.rev + tot.opex;
+  const margin = tot.rev ? fedezet / tot.rev : null;
+
+  const months = [...new Set(rows.map(r => r.month))].sort();
+  let cum = 0;
+  const monthly = months.map(m => {
+    const row = { month: m };
+    CF_CATS.forEach(c => row[c.key] = sumBy(r => r.month === m && r.cat === c.key));
+    row.net = sumBy(r => r.month === m); cum += row.net; row.cum = cum;
+    return row;
+  });
+
+  const accs = Object.keys(CASH_ACCS);
+  const byAcc = pred => { const o = {}; accs.forEach(a => o[a] = sumBy(r => r.cashAcc === a && pred(r))); o.total = sumBy(pred); return o; };
+  const op = {
+    rev: byAcc(r => r.cat === "rev"),
+    opex: byAcc(r => r.cat === "opex"),
+    outAnya: byAcc(r => r.cat === "memOut" && r.member === "Anya"),
+    outApa: byAcc(r => r.cat === "memOut" && r.member === "Apa"),
+    inAnya: byAcc(r => r.cat === "memIn" && r.member === "Anya"),
+    inApa: byAcc(r => r.cat === "memIn" && r.member === "Apa")
+  };
+  const add = (...os) => { const o = {}; [...accs, "total"].forEach(k => o[k] = os.reduce((a, x) => a + x[k], 0)); return o; };
+  op.fedezet = add(op.rev, op.opex);
+  op.after = add(op.fedezet, op.outAnya, op.outApa);
+
+  const cashEnd = {}; accs.forEach(a => cashEnd[a] = sumBy(r => r.cashAcc === a));
+  const memberRows = rows.filter(r => r.member);
+  const accName = code => code + (accNames[code] ? " " + accNames[code] : "");
+  return { rows, tot, net, fedezet, margin, monthly, op, cashEnd, memberRows, accName };
+}
+
+const fmtSigned = n => fmtFt(Math.round(n));
+const fmtAbs = n => (Math.round(n) ? fmtFt(Math.abs(Math.round(n))) : "–");
+const fmtPct = x => (x == null ? "–" : (x * 100).toLocaleString("hu-HU", { maximumFractionDigits: 1 }) + "%");
+
+async function loadCashflow() {
+  const box = $("#cashflowBody");
+  box.innerHTML = '<div class="loading">Betöltés…</div>';
+  try {
+    const [ledger, data] = await Promise.all([
+      mcpCall("ledger_summary"),
+      mcpCall("list_entries", { status: "approved", limit: CF_LIMIT, ...periodArgs() })
+    ]);
+    setConn("ok");
+    const raw = Array.isArray(data) ? data : (data.entries || []);
+    const accNames = {};
+    (Array.isArray(ledger) ? ledger : (ledger.accounts || ledger.rows || []))
+      .forEach(r => accNames[String(r.code || r.account_code)] = r.name || r.account_name || "");
+    const model = cashflowModel(cashflowRows(filterByProperty(raw)), accNames);
+    model.truncated = raw.length >= CF_LIMIT;
+    lastData.cashflow = model;
+    renderCashflow();
+  } catch (e) { setConn("err"); errorBox(box, e); }
+}
+
+function renderCashflow() {
+  const box = $("#cashflowBody"), d = lastData.cashflow;
+  if (!d) return;
+  box.innerHTML = "";
+  if (!d.rows.length) {
+    box.appendChild(el("div", "empty", "Nincs pénzmozgás a kiválasztott szűrésben."));
+    return;
+  }
+  const cards = el("div", "cards");
+  [["Bérleti díj bevétel (911/912)", fmtSigned(d.tot.rev)], ["Operatív fedezet", fmtSigned(d.fedezet)],
+   ["Operatív margin", fmtPct(d.margin)], ["Nettó pénzmozgás", fmtSigned(d.net)]
+  ].forEach(([k, v]) => {
+    const c = el("div", "card"); c.appendChild(el("div", "k", k));
+    const vv = el("div", "v"); vv.textContent = v; c.appendChild(vv); cards.appendChild(c);
+  });
+  box.appendChild(cards);
+
+  const mode = $("#cfMode").value;
+  box.appendChild(el("h3", "block-title", $("#cfMode").selectedOptions[0].textContent));
+  const t = d.tot;
+  if (mode === "summary") {
+    const op = t.rev + t.opex + t.tax, fin = t.memIn + t.memOut + t.kfIn + t.kfOut;
+    const rows = [
+      ["MŰKÖDÉSI", ""], ["Bérleti díj beszedve (911/912)", fmtSigned(t.rev)],
+      ["Működési költségek", fmtSigned(t.opex)], ["Adók (IFA/SzJA/építmény)", fmtSigned(t.tax)],
+      ["Működési nettó", fmtSigned(op)],
+      ["BERUHÁZÁSI", ""], ["Beruházások (1x számlák)", fmtSigned(t.inv)], ["Beruházási nettó", fmtSigned(t.inv)],
+      ["FINANSZÍROZÁSI", ""], ["Tagi hitel felvétel", fmtSigned(t.memIn)],
+      ["Tagi hitel törlesztés / kivét", fmtSigned(t.memOut)], ["Kisfaludy felvétel", fmtSigned(t.kfIn)],
+      ["Kisfaludy törlesztés", fmtSigned(t.kfOut)], ["Finanszírozási nettó", fmtSigned(fin)]
+    ];
+    if (t.other) rows.push(["EGYÉB", ""], ["Egyéb pénzmozgás", fmtSigned(t.other)]);
+    Object.keys(CASH_ACCS).forEach(a => rows.push(["Ebből " + CASH_ACCS[a], fmtSigned(d.cashEnd[a])]));
+    box.appendChild(buildTable(["Tétel", "Összeg"], rows, ["NETTÓ PÉNZESZKÖZ-VÁLTOZÁS", fmtSigned(d.net)], [1]));
+  }
+  else if (mode === "monthly") {
+    const cats = CF_CATS.filter(c => c.key !== "other" || t.other);
+    box.appendChild(buildTable(
+      ["Hónap", ...cats.map(c => c.label), "Nettó", "Kumulált"],
+      d.monthly.map(m => [m.month, ...cats.map(c => fmtAbs(m[c.key])), fmtSigned(m.net), fmtSigned(m.cum)]),
+      ["Összesen", ...cats.map(c => fmtAbs(t[c.key])), fmtSigned(d.net), ""],
+      cats.map((_, i) => i + 1).concat([cats.length + 1, cats.length + 2])
+    ));
+  }
+  else if (mode === "operative") {
+    const accs = Object.keys(CASH_ACCS), o = d.op;
+    const line = (label, v) => [label, ...accs.map(a => fmtSigned(v[a])), fmtSigned(v.total)];
+    box.appendChild(buildTable(
+      ["Tétel", ...accs.map(a => CASH_ACCS[a]), "Összesen"],
+      [line("Bérleti díj bevétel (911/912)", o.rev), line("Operatív költség", o.opex),
+       line("Operatív fedezet", o.fedezet),
+       line("Tagi törlesztés/kivét – Anya (4721)", o.outAnya), line("Tagi törlesztés/kivét – Apa (4722)", o.outApa),
+       line("Tagi törlesztés után", o.after),
+       ["Referencia (nem vonjuk le):", ...accs.map(() => ""), ""],
+       line("Tagi felvétel – Anya", o.inAnya), line("Tagi felvétel – Apa", o.inApa),
+       ["Nettó tagi változás – Anya", ...accs.map(() => ""), fmtSigned(o.inAnya.total + o.outAnya.total)],
+       ["Nettó tagi változás – Apa", ...accs.map(() => ""), fmtSigned(o.inApa.total + o.outApa.total)],
+       ["Operatív margin (fedezet / bevétel)", ...accs.map(() => ""), fmtPct(d.margin)]],
+      null, accs.map((_, i) => i + 1).concat([accs.length + 1])
+    ));
+  }
+  else if (mode === "items") {
+    box.appendChild(buildTable(
+      ["Dátum", "Pénzszámla", "Kategória", "Beáramlás", "Kiáramlás", "Ellenszámla", "Megjegyzés"],
+      d.rows.map(r => [r.date, CASH_ACCS[r.cashAcc], cfLabel(r.cat),
+        r.amount > 0 ? fmtSigned(r.amount) : "", r.amount < 0 ? fmtSigned(-r.amount) : "",
+        d.accName(r.counter), r.desc]),
+      ["Összesen", "", "", fmtSigned(d.rows.filter(r => r.amount > 0).reduce((a, r) => a + r.amount, 0)),
+        fmtSigned(-d.rows.filter(r => r.amount < 0).reduce((a, r) => a + r.amount, 0)), "", ""],
+      [3, 4]
+    ));
+  }
+  else if (mode === "members") {
+    box.appendChild(buildTable(
+      ["Dátum", "Pénzszámla", "Fél", "Irány", "Összeg"],
+      d.memberRows.map(r => [r.date, CASH_ACCS[r.cashAcc], r.member,
+        r.cat === "memIn" ? "Felvétel" : "Törlesztés", fmtAbs(r.amount)]),
+      ["Összesen", "", "", "", fmtAbs(d.memberRows.reduce((a, r) => a + Math.abs(r.amount), 0))],
+      [4]
+    ));
+  }
+
+  const parts = [];
+  if (periodActive()) parts.push("időszak: " + periodLabel());
+  if (propertyActive()) parts.push("szállás: " + propLabel(propertyFilter.code));
+  box.appendChild(el("div", "foot-note",
+    "Cash-alap: csak a 381/382 pénzszámlákat érintő jóváhagyott tételek, nyitó egyenleg nélkül" +
+    (parts.length ? " (" + parts.join(", ") + ")" : " (teljes előzmény)") + ". " +
+    "Kategória az ellenszámla szerint; a 472 gyűjtő számla Anyához sorolva. " +
+    "381↔382 átvezetés és pénzmozgás nélküli tétel (pl. écs) nem szerepel."));
+  if (d.truncated) box.appendChild(el("div", "errbox",
+    "Figyelem: a szerver legalább " + CF_LIMIT + " tételt adott vissza, a lista csonka lehet. Szűkítsd az időszakot."));
+}
+
+/* =========================================================================
    Excel-export — az aktuálisan betöltött adatokból (SheetJS).
    ========================================================================= */
 function exportView(view) {
@@ -1130,6 +1375,34 @@ function exportView(view) {
 
     XLSX.writeFile(wb, `chillgarden_beruhazasok_hitelek${periodSuffix()}${propertySuffix()}_${stamp}.xlsx`);
   }
+  else if (view === "cashflow") {
+    const d = lastData.cashflow;
+    if (!d || !d.rows.length) { alert("Előbb töltsd be a Pénzforgalom fület."); return; }
+    const r0 = n => Math.round(n);
+    const t = d.tot, accs = Object.keys(CASH_ACCS), o = d.op;
+    const s1 = [["Tétel", "Összeg"]];
+    CF_CATS.forEach(c => { if (c.key !== "other" || t.other) s1.push([c.label, r0(t[c.key])]); });
+    s1.push(["Nettó pénzeszköz-változás", r0(d.net)]);
+    accs.forEach(a => s1.push(["Ebből " + CASH_ACCS[a], r0(d.cashEnd[a])]));
+    s1.push(["Operatív fedezet", r0(d.fedezet)], ["Operatív margin", d.margin == null ? "" : d.margin]);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(s1), "Osszefoglalo");
+    const s2 = [["Hónap", ...CF_CATS.map(c => c.label), "Nettó", "Kumulált"]];
+    d.monthly.forEach(m => s2.push([m.month, ...CF_CATS.map(c => r0(m[c.key])), r0(m.net), r0(m.cum)]));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(s2), "Havi bontas");
+    const s3 = [["Tétel", ...accs.map(a => CASH_ACCS[a]), "Összesen"]];
+    [["Bérleti díj bevétel", o.rev], ["Operatív költség", o.opex], ["Operatív fedezet", o.fedezet],
+     ["Tagi törlesztés/kivét – Anya", o.outAnya], ["Tagi törlesztés/kivét – Apa", o.outApa],
+     ["Tagi törlesztés után", o.after], ["Tagi felvétel – Anya", o.inAnya], ["Tagi felvétel – Apa", o.inApa]]
+      .forEach(([l, v]) => s3.push([l, ...accs.map(a => r0(v[a])), r0(v.total)]));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(s3), "Operativ + tagi");
+    const s4 = [["Dátum", "Pénzszámla", "Kategória", "Összeg (+be / −ki)", "Ellenszámla", "Megjegyzés"]];
+    d.rows.forEach(r => s4.push([r.date, CASH_ACCS[r.cashAcc], cfLabel(r.cat), r0(r.amount), d.accName(r.counter), r.desc]));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(s4), "Teteles mozgas");
+    const s5 = [["Dátum", "Pénzszámla", "Fél", "Irány", "Összeg"]];
+    d.memberRows.forEach(r => s5.push([r.date, CASH_ACCS[r.cashAcc], r.member, r.cat === "memIn" ? "Felvétel" : "Törlesztés", Math.abs(r0(r.amount))]));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(s5), "Tagi bontas");
+    XLSX.writeFile(wb, `chillgarden_penzforgalom${periodSuffix()}${propertySuffix()}_${stamp}.xlsx`);
+  }
   else if (view === "billing") {
     const rows = lastData.billing;
     if (!rows || !rows.length) { alert("Előbb töltsd be a Számlázó fület."); return; }
@@ -1189,6 +1462,7 @@ function showView(name) {
   if (name === "pending") loadPending();
   if (name === "entries") loadEntries();
   if (name === "capital") loadCapital();
+  if (name === "cashflow") loadCashflow();
   if (name === "billing") loadBilling();
 }
 
@@ -1222,7 +1496,7 @@ function doLogout() {
   if ($("#fromDate")) $("#fromDate").value = "";
   if ($("#toDate")) $("#toDate").value = "";
   if ($("#periodInfo")) $("#periodInfo").textContent = "";
-  lastData.summary = lastData.pending = lastData.entries = lastData.capital = lastData.billing = null;
+  lastData.summary = lastData.pending = lastData.entries = lastData.capital = lastData.cashflow = lastData.billing = null;
   updatePendBadge(0);
   $("#appShell").classList.remove("active");
   $("#setupScreen").style.display = "grid";
@@ -1238,6 +1512,7 @@ document.addEventListener("DOMContentLoaded", () => {
   };
   $("#btnLogout").onclick = doLogout;
   $("#entryStatus").onchange = loadEntries;
+  $("#cfMode").onchange = renderCashflow;
   document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => showView(b.dataset.view));
   document.querySelectorAll("[data-export]").forEach(b => b.onclick = () => exportView(b.dataset.export));
 
