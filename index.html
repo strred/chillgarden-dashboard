@@ -1,0 +1,1271 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdnjs.cloudflare.com 'sha256-IAHM2/EuGmPmQzZFe6aIYZ2uJzeb+oGV/i+HMEV17pQ='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://*.up.railway.app; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>Chill Garden – Könyvelési műszerfal</title>
+<!--
+  BIZTONSÁGI MEGJEGYZÉS
+  ---------------------
+  Ez a fájl SZÁNDÉKOSAN nem tartalmaz sem MCP szerver URL-t, sem tokent.
+  Mindkettőt a felhasználó adja meg az első betöltéskor, és a saját
+  böngészőjében tárolódik (localStorage). Így a fájl nyugodtan feltölthető
+  nyilvános GitHub repóba: nincs benne titok.
+
+  Minden master a SAJÁT tokenjét adja meg. A token = az identitás a
+  szerveren, ezért soha ne írj bele konkrét értéket ebbe a fájlba.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --paper: #F6F4EC;
+    --card: #FCFBF6;
+    --ink: #17241D;
+    --ink-soft: #4A5A50;
+    --pine: #1F4D3A;
+    --pine-deep: #143528;
+    --sage: #D8DECF;
+    --sage-line: #C4CDB8;
+    --amber: #B87524;
+    --amber-soft: #F3E6CE;
+    --rose: #9B3B2E;
+    --rose-soft: #F1DDD7;
+    --radius: 10px;
+    --shadow: 0 1px 2px rgba(20,53,40,.06), 0 8px 24px rgba(20,53,40,.05);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: "IBM Plex Sans", system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  .num, .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+  h1, h2, h3 { font-family: "Fraunces", Georgia, serif; font-weight: 500; letter-spacing: -0.01em; margin: 0; }
+  button { font-family: inherit; cursor: pointer; }
+  a { color: var(--pine); }
+
+  /* ---------- Setup screen ---------- */
+  .setup-wrap {
+    min-height: 100vh; display: grid; place-items: center; padding: 24px;
+  }
+  .setup {
+    width: 100%; max-width: 460px; background: var(--card);
+    border: 1px solid var(--sage-line); border-radius: var(--radius);
+    box-shadow: var(--shadow); padding: 32px 30px;
+  }
+  .setup .mark {
+    font-family: "Fraunces", serif; font-size: 13px; letter-spacing: .18em;
+    text-transform: uppercase; color: var(--pine); margin-bottom: 18px;
+  }
+  .setup h1 { font-size: 28px; line-height: 1.1; margin-bottom: 8px; }
+  .setup p.lead { color: var(--ink-soft); margin: 0 0 24px; font-size: 14px; }
+  .field { margin-bottom: 16px; }
+  .field label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; }
+  .field .hint { font-size: 12px; color: var(--ink-soft); margin-top: 5px; }
+  input[type="text"], input[type="password"] {
+    width: 100%; padding: 10px 12px; font-family: "IBM Plex Mono", monospace;
+    font-size: 13px; border: 1px solid var(--sage-line); border-radius: 8px;
+    background: #fff; color: var(--ink);
+  }
+  input:focus { outline: 2px solid var(--pine); outline-offset: 1px; border-color: var(--pine); }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 10px 16px; border-radius: 8px; border: 1px solid transparent;
+    font-size: 14px; font-weight: 500;
+  }
+  .btn-primary { background: var(--pine); color: #fff; }
+  .btn-primary:hover { background: var(--pine-deep); }
+  .btn-ghost { background: transparent; border-color: var(--sage-line); color: var(--ink); }
+  .btn-ghost:hover { background: var(--sage); }
+  .btn-full { width: 100%; }
+  .btn-sm { padding: 6px 12px; font-size: 13px; }
+  .note {
+    font-size: 12px; color: var(--ink-soft); background: var(--amber-soft);
+    border-radius: 8px; padding: 10px 12px; margin-top: 18px; line-height: 1.45;
+  }
+
+  /* ---------- App shell ---------- */
+  .shell { display: none; }
+  .shell.active { display: block; }
+  header.topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 24px; border-bottom: 1px solid var(--sage-line);
+    background: var(--card); position: sticky; top: 0; z-index: 10;
+  }
+  .brand { display: flex; align-items: baseline; gap: 12px; }
+  .brand .leaf { font-family: "Fraunces", serif; font-size: 20px; color: var(--pine); }
+  .brand .sub { font-size: 12px; color: var(--ink-soft); letter-spacing: .04em; }
+  .topbar-actions { display: flex; align-items: center; gap: 10px; }
+  .conn-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--sage-line); }
+  .conn-dot.ok { background: var(--pine); }
+  .conn-dot.err { background: var(--rose); }
+  .conn-label { font-size: 12px; color: var(--ink-soft); }
+
+  main { max-width: 1080px; margin: 0 auto; padding: 28px 24px 64px; }
+  nav.tabs { display: flex; gap: 4px; margin-bottom: 24px; border-bottom: 1px solid var(--sage-line); }
+  nav.tabs button {
+    background: none; border: none; padding: 10px 14px; font-size: 14px;
+    color: var(--ink-soft); border-bottom: 2px solid transparent; margin-bottom: -1px;
+  }
+  nav.tabs button.active { color: var(--pine); border-bottom-color: var(--pine); font-weight: 500; }
+  .badge {
+    display: inline-block; min-width: 18px; padding: 1px 6px; margin-left: 6px;
+    font-size: 11px; border-radius: 999px; background: var(--amber); color: #fff;
+    font-family: "IBM Plex Mono", monospace; vertical-align: 1px;
+  }
+
+  section.view { display: none; }
+  section.view.active { display: block; }
+  h2.view-title { font-size: 22px; margin-bottom: 4px; }
+  p.view-desc { color: var(--ink-soft); font-size: 14px; margin: 0 0 20px; }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+  .card {
+    background: var(--card); border: 1px solid var(--sage-line);
+    border-radius: var(--radius); padding: 16px 18px;
+  }
+  .card .k { font-size: 12px; color: var(--ink-soft); letter-spacing: .03em; }
+  .card .v { font-family: "Fraunces", serif; font-size: 26px; margin-top: 4px; }
+  .card .v small { font-size: 13px; color: var(--ink-soft); font-family: "IBM Plex Sans", sans-serif; }
+
+  table { width: 100%; border-collapse: collapse; background: var(--card);
+    border: 1px solid var(--sage-line); border-radius: var(--radius); overflow: hidden; }
+  th, td { text-align: left; padding: 11px 14px; font-size: 13.5px; border-bottom: 1px solid var(--sage); }
+  th { font-weight: 500; color: var(--ink-soft); font-size: 12px; letter-spacing: .03em; text-transform: uppercase; }
+  tbody tr:last-child td { border-bottom: none; }
+  td.amt { text-align: right; }
+  .pill { font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 500; }
+  .pill.pending { background: var(--amber-soft); color: var(--amber); }
+  .pill.approved { background: var(--sage); color: var(--pine); }
+  .pill.rejected { background: var(--rose-soft); color: var(--rose); }
+  .row-actions { display: flex; gap: 6px; justify-content: flex-end; }
+  .btn-approve { background: var(--pine); color: #fff; }
+  .btn-approve:hover { background: var(--pine-deep); }
+  .btn-reject { background: transparent; border: 1px solid var(--rose); color: var(--rose); }
+  .btn-reject:hover { background: var(--rose-soft); }
+
+  .empty, .loading, .errbox {
+    text-align: center; padding: 40px 20px; color: var(--ink-soft);
+    background: var(--card); border: 1px dashed var(--sage-line); border-radius: var(--radius);
+  }
+  .errbox { border-style: solid; border-color: var(--rose); background: var(--rose-soft); color: var(--rose); text-align: left; }
+  .errbox code { background: rgba(0,0,0,.06); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+  .lines { font-size: 12px; color: var(--ink-soft); }
+  .lines span { font-family: "IBM Plex Mono", monospace; }
+
+  .toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 16px; flex-wrap: wrap; }
+  select { padding: 8px 10px; border: 1px solid var(--sage-line); border-radius: 8px; background: #fff; font-family: inherit; font-size: 13px; }
+  input[type="date"] {
+    padding: 7px 10px; border: 1px solid var(--sage-line); border-radius: 8px;
+    background: #fff; color: var(--ink); font-family: "IBM Plex Mono", monospace; font-size: 13px;
+  }
+  input[type="date"]:focus { outline: 2px solid var(--pine); outline-offset: 1px; border-color: var(--pine); }
+  .period-bar {
+    display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+    background: var(--card); border: 1px solid var(--sage-line); border-radius: var(--radius);
+    padding: 10px 14px; margin-bottom: 20px; font-size: 13px;
+  }
+  .period-bar .lbl { color: var(--ink-soft); font-weight: 500; }
+  .period-bar .info { color: var(--pine); font-size: 12px; margin-left: 4px; }
+  .mode-pill {
+    font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 500;
+    background: var(--sage); color: var(--pine);
+  }
+  .mode-pill.legacy { background: var(--amber-soft); color: var(--amber); }
+  .toolbar .spacer { flex: 1; }
+  .btn-export { background: transparent; border: 1px solid var(--pine); color: var(--pine); }
+  .btn-export:hover { background: var(--sage); }
+  .btn-export:disabled { opacity: .5; cursor: default; }
+  h3.block-title { font-size: 16px; margin: 26px 0 10px; color: var(--pine-deep); }
+  h3.block-title:first-of-type { margin-top: 4px; }
+  .foot-note { font-size: 12px; color: var(--ink-soft); margin-top: 10px; line-height: 1.5; }
+  tr.total-row td { font-weight: 600; border-top: 2px solid var(--sage-line); background: var(--paper); }
+
+  @media (max-width: 560px) {
+    .topbar-actions .conn-label { display: none; }
+    th.hide-sm, td.hide-sm { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ SETUP SCREEN ============ -->
+<div class="setup-wrap" id="setupScreen">
+  <div class="setup">
+    <div class="mark">Chill Garden · könyvelés</div>
+    <h1>Csatlakozás a szerverhez</h1>
+    <p class="lead">Add meg a szerver címét és a saját tokenedet. Ezek csak a te böngésződben tárolódnak — ebben a fájlban semmilyen adat nincs elmentve.</p>
+
+    <div class="field">
+      <label for="inpUrl">Szerver alap-URL</label>
+      <input type="text" id="inpUrl" placeholder="https://pelda-szerver.up.railway.app" autocomplete="off" spellcheck="false">
+      <div class="hint">A <code>/mcp/…</code> rész nélkül, csak az alapcím.</div>
+    </div>
+
+    <div class="field">
+      <label for="inpToken">A te tokened</label>
+      <input type="password" id="inpToken" placeholder="a saját hozzáférési tokened" autocomplete="off" spellcheck="false">
+      <div class="hint">Minden master a sajátját adja meg. A tokent bizalmasan kezeld.</div>
+    </div>
+
+    <button class="btn btn-primary btn-full" id="btnConnect">Csatlakozás és mentés</button>
+
+    <div class="note">
+      A token a szerveren a te személyazonosságodat jelenti — minden művelet a te
+      neveden fut. Ne oszd meg mással, és ne írd bele semmilyen megosztott fájlba.
+    </div>
+  </div>
+</div>
+
+<!-- ============ APP SHELL ============ -->
+<div class="shell" id="appShell">
+  <header class="topbar">
+    <div class="brand">
+      <span class="leaf">❧ Chill Garden</span>
+      <span class="sub">könyvelési műszerfal</span>
+    </div>
+    <div class="topbar-actions">
+      <span class="conn-dot" id="connDot"></span>
+      <span class="conn-label" id="connLabel">nincs kapcsolat</span>
+      <span class="mode-pill" id="modePill" style="display:none"></span>
+      <button class="btn btn-ghost btn-sm" id="btnRefresh">Frissítés</button>
+      <button class="btn btn-ghost btn-sm" id="btnLogout">Kijelentkezés</button>
+    </div>
+  </header>
+
+  <main>
+    <nav class="tabs">
+      <button data-view="summary" class="active">Főkönyvi kivonat</button>
+      <button data-view="pending">Jóváhagyásra vár<span class="badge" id="pendBadge" style="display:none">0</span></button>
+      <button data-view="entries">Tételek</button>
+      <button data-view="capital">Beruházások és hitelek</button>
+      <button data-view="billing">Számlázó</button>
+    </nav>
+
+    <div class="period-bar">
+      <span class="lbl">Időszak:</span>
+      <input type="date" id="fromDate">
+      <span>–</span>
+      <input type="date" id="toDate">
+      <button class="btn btn-ghost btn-sm" id="btnApplyPeriod">Szűrés</button>
+      <button class="btn btn-ghost btn-sm" id="btnClearPeriod">Törlés</button>
+      <span aria-hidden="true" style="color:var(--sage-line)">·</span>
+      <span class="lbl">Szállás:</span>
+      <select id="propertyFilter">
+        <option value="">Mind</option>
+        <option value="akarattya">Akarattya (Loft)</option>
+        <option value="fured">Füred</option>
+        <option value="castle">Castle</option>
+        <option value="csalan">Csalán</option>
+      </select>
+      <span class="info" id="periodInfo"></span>
+    </div>
+    <div class="foot-note" id="propNote" style="display:none;margin:-12px 0 20px"></div>
+
+    <!-- Summary -->
+    <section class="view active" id="view-summary">
+      <h2 class="view-title">Főkönyvi kivonat</h2>
+      <p class="view-desc">Számlánkénti egyenlegek a jóváhagyott tételekből.</p>
+      <div class="toolbar">
+        <span class="spacer"></span>
+        <button class="btn btn-export btn-sm" data-export="summary">⬇ Excel letöltés</button>
+      </div>
+      <div id="summaryBody"><div class="loading">Betöltés…</div></div>
+    </section>
+
+    <!-- Pending -->
+    <section class="view" id="view-pending">
+      <h2 class="view-title">Jóváhagyásra váró tételek</h2>
+      <p class="view-desc">Ellenőrizd a könyvelést, majd hagyd jóvá vagy vesd el.</p>
+      <div class="toolbar">
+        <span class="spacer"></span>
+        <button class="btn btn-export btn-sm" data-export="pending">⬇ Excel letöltés</button>
+      </div>
+      <div id="pendingBody"><div class="loading">Betöltés…</div></div>
+    </section>
+
+    <!-- Entries -->
+    <section class="view" id="view-entries">
+      <h2 class="view-title">Könyvelési tételek</h2>
+      <p class="view-desc">A rögzített tételek listája.</p>
+      <div class="toolbar">
+        <label class="mono" style="font-size:13px;color:var(--ink-soft)">Állapot:</label>
+        <select id="entryStatus">
+          <option value="approved">Jóváhagyott</option>
+          <option value="pending">Függő</option>
+          <option value="rejected">Elvetett</option>
+          <option value="all">Mind</option>
+        </select>
+        <span class="spacer"></span>
+        <button class="btn btn-export btn-sm" data-export="entries">⬇ Excel letöltés</button>
+      </div>
+      <div id="entriesBody"><div class="loading">Betöltés…</div></div>
+    </section>
+
+    <!-- Capital: beruházások és hitelek -->
+    <section class="view" id="view-capital">
+      <h2 class="view-title">Beruházások és hitelek</h2>
+      <p class="view-desc">Befektetett eszközök, tagi hitel és Kisfaludy hitel — mindig a teljes előzményből (időszak-szűrő nélkül), a jóváhagyott tételek alapján.</p>
+      <div class="toolbar">
+        <span class="spacer"></span>
+        <button class="btn btn-export btn-sm" data-export="capital">⬇ Excel letöltés</button>
+      </div>
+      <div id="capitalBody"><div class="loading">Betöltés…</div></div>
+    </section>
+
+    <!-- Billing: számlázó (bevételekből számolt foglalás-sorok) -->
+    <section class="view" id="view-billing">
+      <h2 class="view-title">Számlázó</h2>
+      <p class="view-desc">Foglalásonkénti elszámolás a lekönyvelt bevételekből (911/912) — minden oszlop a főkönyvből számolódik.</p>
+      <div class="toolbar">
+        <span class="spacer"></span>
+        <button class="btn btn-export btn-sm" data-export="billing">⬇ Excel letöltés</button>
+      </div>
+      <div id="billingBody"><div class="loading">Betöltés…</div></div>
+    </section>
+  </main>
+</div>
+
+<script>
+/* =========================================================================
+   Konfiguráció — kizárólag a böngészőben (localStorage), soha nem a fájlban.
+   ========================================================================= */
+const STORE_KEY = "chillgarden.dashboard.config.v1";
+
+function loadConfig() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch { return null; }
+}
+function saveConfig(cfg) { localStorage.setItem(STORE_KEY, JSON.stringify(cfg)); }
+function clearConfig() { localStorage.removeItem(STORE_KEY); }
+
+/* =========================================================================
+   MCP kliens — JSON-RPC a /mcp/:token végponton (Streamable HTTP).
+   A szerver válasza lehet sima JSON vagy SSE (text/event-stream); mindkettőt
+   kezeljük. A tool eredménye a result.content[].text mezőben JSON stringként
+   érkezik (ahogy a szervered visszaadja), ezt parse-oljuk.
+
+   MEGJEGYZÉS: ha a szervered eltérő protokollt vár (pl. külön initialize
+   / session-id fejléc), itt kell hozzáigazítani ezt az egy függvényt.
+   ========================================================================= */
+let _rpcId = 1;
+
+/* Hitelesítési mód: "header" (token a fejlécben — a token nem kerül URL-be,
+   így a szerver-naplókban sem jelenik meg) vagy "path" (örökölt /mcp/<token>).
+   Először a fejléces módot próbáljuk; ha a szerver még nem támogatja
+   (404/405/401), automatikusan visszaváltunk az örökölt módra. */
+let _authMode = null;
+
+async function mcpFetch(cfg, bodyStr, mode) {
+  const base = cfg.url.replace(/\/+$/, "");
+  const common = { method: "POST", body: bodyStr };
+  if (mode === "header") {
+    return fetch(`${base}/mcp`, { ...common, headers: {
+      "Content-Type": "application/json",
+      "Accept": "application/json, text/event-stream",
+      "Authorization": "Bearer " + cfg.token
+    }});
+  }
+  return fetch(`${base}/mcp/${encodeURIComponent(cfg.token)}`, { ...common, headers: {
+    "Content-Type": "application/json",
+    "Accept": "application/json, text/event-stream"
+  }});
+}
+
+async function mcpCall(name, args = {}) {
+  const cfg = loadConfig();
+  if (!cfg) throw new Error("Nincs beállított kapcsolat.");
+
+  const body = JSON.stringify({
+    jsonrpc: "2.0",
+    id: _rpcId++,
+    method: "tools/call",
+    params: { name, arguments: args }
+  });
+
+  let res;
+  if (_authMode) {
+    res = await mcpFetch(cfg, body, _authMode);
+  } else {
+    // Első hívás: fejléces mód, szükség esetén automatikus visszaesés.
+    res = await mcpFetch(cfg, body, "header");
+    if (res.status === 404 || res.status === 405 || res.status === 401) {
+      const legacy = await mcpFetch(cfg, body, "path");
+      if (legacy.ok || (res.status !== 401 && legacy.status === 401)) {
+        _authMode = "path"; res = legacy;
+      } else if (res.status === 401 && legacy.status === 401) {
+        res = legacy; // mindkettő 401 → tényleg rossz a token
+      } else {
+        res = legacy.ok ? legacy : res;
+      }
+    } else {
+      _authMode = "header";
+    }
+    if (!_authMode && res.ok) _authMode = "path";
+  }
+
+  if (res.status === 401) throw new Error("Érvénytelen token (401). Ellenőrizd a hozzáférésed.");
+  if (!res.ok) throw new Error(`Szerverhiba: ${res.status} ${res.statusText}`);
+
+  const text = await res.text();
+  const payload = parseMaybeSSE(text);
+
+  if (payload.error) {
+    throw new Error(payload.error.message || "Ismeretlen JSON-RPC hiba.");
+  }
+  return extractResult(payload.result);
+}
+
+// Elfogadja a sima JSON és az SSE ("data: {...}") választ is.
+function parseMaybeSSE(text) {
+  const trimmed = text.trim();
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+    return JSON.parse(trimmed);
+  }
+  // SSE: keressük az utolsó data: sort
+  const dataLines = trimmed.split(/\n/).filter(l => l.startsWith("data:"));
+  if (dataLines.length) {
+    const last = dataLines[dataLines.length - 1].replace(/^data:\s*/, "");
+    return JSON.parse(last);
+  }
+  throw new Error("Értelmezhetetlen válasz a szervertől.");
+}
+
+// A tool eredményéből kihámozza a hasznos adatot.
+function extractResult(result) {
+  if (result == null) return null;
+  // MCP standard: { content: [{ type:'text', text:'...' }], ... }
+  if (result.content && Array.isArray(result.content)) {
+    const textPart = result.content.find(c => c.type === "text");
+    if (textPart) {
+      try { return JSON.parse(textPart.text); }
+      catch { return textPart.text; }
+    }
+  }
+  return result;
+}
+
+/* =========================================================================
+   Segédek
+   ========================================================================= */
+const $ = sel => document.querySelector(sel);
+const fmtFt = n => (typeof n === "number" ? n.toLocaleString("hu-HU") : n) + " Ft";
+
+// Az utoljára betöltött adatok nézetenként — ebből készül az Excel-export.
+const lastData = { summary: null, pending: null, entries: null, capital: null, billing: null };
+
+// Számla egyenlege a jellegének megfelelő előjellel (eszköz/költség: T−K, forrás/bevétel: K−T).
+function accBalance(r) {
+  if (typeof r.balance === "number") return r.balance;
+  const td = r.total_debit || 0, tc = r.total_credit || 0;
+  const type = String(r.type || "").trim().toLowerCase();
+  return (type === "liability" || type === "revenue" || type === "equity") ? tc - td : td - tc;
+}
+function el(tag, cls, txt) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+function errorBox(container, err) {
+  container.innerHTML = "";
+  const box = el("div", "errbox");
+  box.appendChild(el("strong", null, "Nem sikerült betölteni. "));
+  box.appendChild(document.createTextNode(err.message || String(err)));
+  container.appendChild(box);
+}
+// Aktív időszak-szűrő (memóriában). null = nincs szűrés.
+const periodFilter = { from: null, to: null };
+function periodArgs() {
+  const a = {};
+  if (periodFilter.from) a.from_date = periodFilter.from;
+  if (periodFilter.to) a.to_date = periodFilter.to;
+  return a;
+}
+function periodActive() { return !!(periodFilter.from || periodFilter.to); }
+function periodLabel() {
+  if (!periodActive()) return "";
+  return (periodFilter.from || "…") + " – " + (periodFilter.to || "…");
+}
+function periodSuffix() {
+  return periodActive() ? "_" + (periodFilter.from || "x") + "_" + (periodFilter.to || "x") : "";
+}
+
+/* ---- Szállás-szűrő (kliensoldali) ------------------------------------------
+   FONTOS: a szerver list_entries / ledger_summary válasza jelenleg NEM ad
+   vissza szállás-mezőt, ezért a szűrés elsősorban a tétel LEÍRÁSA alapján
+   történik (kulcsszó-egyezés). Ha a szerver a jövőben visszaad egy property
+   mezőt (property_id / property / property_code / property_name), a propertyOf()
+   automatikusan azt részesíti előnyben — a felület kód-módosítás nélkül lesz
+   pontos. A szűrés minden nézetre hat (kivonat, függő, tételek, beruházások);
+   a szerver-oldali kivonatot ilyenkor a szűrt tételekből számoljuk újra. */
+const PROPERTIES = [
+  { code: "akarattya", label: "Akarattya (Loft)", keywords: ["akarattya", "loft"] },
+  { code: "fured",     label: "Füred",            keywords: ["füred", "fured"] },
+  { code: "castle",    label: "Castle",           keywords: ["castle", "kastély", "kastely"] },
+  { code: "csalan",    label: "Csalán",           keywords: ["csalán", "csalan"] }
+];
+const propLabel = code => (PROPERTIES.find(p => p.code === code) || {}).label || code;
+const propertyFilter = { code: "" }; // "" = mind
+function propertyActive() { return !!propertyFilter.code; }
+
+// Melyik szálláshoz tartozik a tétel? Előbb a szerver által visszaadott
+// szállás-KÓDOT keresi (property / property_code / properties.code), utána a
+// leírás/raw_input szövegében kulcsszót. A property_id (UUID) NEM alkalmas
+// kliensoldali kód-egyeztetésre, ezért kimarad. null = ismeretlen/nincs.
+function propertyOf(en) {
+  const candidates = [
+    en.property, en.property_code, en.propertyCode, en.property_name,
+    en.properties && (en.properties.code || en.properties.name)
+  ];
+  for (let c of candidates) {
+    if (c && typeof c === "object") c = c.code || c.name || c.label;
+    const cs = String(c ?? "").toLowerCase().trim();
+    if (!cs) continue;
+    for (const p of PROPERTIES) {
+      if (cs === p.code || p.keywords.some(k => cs.includes(k))) return p.code;
+    }
+  }
+  const txt = ((en.description || "") + " " + (en.raw_input || "")).toLowerCase();
+  for (const p of PROPERTIES) {
+    if (p.keywords.some(k => txt.includes(k))) return p.code;
+  }
+  return null;
+}
+function matchesProperty(en) { return !propertyActive() || propertyOf(en) === propertyFilter.code; }
+function filterByProperty(list) { return propertyActive() ? list.filter(matchesProperty) : list; }
+function propertySuffix() { return propertyActive() ? "_" + propertyFilter.code : ""; }
+
+function updatePropNote() {
+  const note = document.querySelector("#propNote");
+  if (!note) return;
+  if (!propertyActive()) { note.style.display = "none"; note.textContent = ""; return; }
+  note.style.display = "block";
+  note.textContent =
+    "Szállás-szűrő aktív: " + propLabel(propertyFilter.code) + ". A szűrés a tételhez rendelt " +
+    "szállás alapján történik; ha egy tételhez nincs szállás hozzárendelve, a leírás szövege " +
+    "alapján próbáljuk besorolni — a be nem sorolható tételek kimaradnak a nézetből.";
+}
+
+// Tételekből számolt számlánkénti forgalom (időszak-szűrt kivonathoz).
+function totalsFromEntries(entries) {
+  const map = {};
+  entries.forEach(en => (en.journal_lines || []).forEach(l => {
+    const m = map[l.account_code] || (map[l.account_code] = { total_debit: 0, total_credit: 0 });
+    if (l.side === "debit") m.total_debit += l.amount || 0;
+    else m.total_credit += l.amount || 0;
+  }));
+  return map;
+}
+
+function setConn(state) {
+  const dot = $("#connDot"), lab = $("#connLabel"), pill = $("#modePill");
+  dot.className = "conn-dot " + (state === "ok" ? "ok" : state === "err" ? "err" : "");
+  lab.textContent = state === "ok" ? "kapcsolódva" : state === "err" ? "kapcsolat hiba" : "nincs kapcsolat";
+  if (state === "ok" && _authMode) {
+    pill.style.display = "inline-block";
+    pill.className = "mode-pill" + (_authMode === "path" ? " legacy" : "");
+    pill.textContent = _authMode === "header" ? "fejléces mód" : "URL-tokenes (régi) mód";
+    pill.title = _authMode === "header"
+      ? "A token HTTP-fejlécben utazik — nem kerül az URL-be, sem a szerver-naplókba."
+      : "Örökölt mód: a token az URL részeként utazik. A szerver még nem támogatja a fejléces hitelesítést.";
+  } else {
+    pill.style.display = "none";
+  }
+}
+
+/* =========================================================================
+   Nézetek renderelése
+   ========================================================================= */
+async function loadSummary() {
+  const box = $("#summaryBody");
+  box.innerHTML = '<div class="loading">Betöltés…</div>';
+  try {
+    let rows;
+    if (periodActive() || propertyActive()) {
+      // A ledger_summary nem tud dátumra/szállásra szűrni — a kivonatot a
+      // jóváhagyott tételekből számoljuk (számla-törzs a kivonatból).
+      const [ledger, entriesData] = await Promise.all([
+        mcpCall("ledger_summary"),
+        mcpCall("list_entries", { status: "approved", limit: 300, ...periodArgs() })
+      ]);
+      const meta = Array.isArray(ledger) ? ledger : (ledger.accounts || ledger.rows || []);
+      const entries = filterByProperty(Array.isArray(entriesData) ? entriesData : (entriesData.entries || []));
+      const map = totalsFromEntries(entries);
+      rows = meta
+        .map(r => {
+          const code = String(r.code || r.account_code);
+          const t = map[code] || { total_debit: 0, total_credit: 0 };
+          return { ...r, total_debit: t.total_debit, total_credit: t.total_credit };
+        })
+        .filter(r => r.total_debit !== 0 || r.total_credit !== 0);
+    } else {
+      const data = await mcpCall("ledger_summary");
+      rows = Array.isArray(data) ? data : (data.accounts || data.rows || []);
+    }
+    setConn("ok");
+    lastData.summary = rows;
+    if (!rows.length) { box.innerHTML = '<div class="empty">Nincs mozgás a kiválasztott időszakban.</div>'; return; }
+    const grid = el("div", "cards");
+    rows.forEach(r => {
+      const card = el("div", "card");
+      card.appendChild(el("div", "k", `${r.account_code || r.code || ""} · ${r.name || r.account_name || ""}`.trim()));
+      const bal = accBalance(r);
+      const v = el("div", "v"); v.textContent = fmtFt(bal); card.appendChild(v);
+      grid.appendChild(card);
+    });
+    box.innerHTML = ""; box.appendChild(grid);
+    if (periodActive() || propertyActive()) {
+      const parts = [];
+      if (periodActive()) parts.push("időszak: " + periodLabel());
+      if (propertyActive()) parts.push("szállás: " + propLabel(propertyFilter.code));
+      box.appendChild(el("div", "foot-note",
+        "Szűrt kivonat (" + parts.join(", ") + ") — a kártyák a szűrt forgalmat mutatják, nyitóegyenleg nélkül."
+        + (propertyActive() ? " A szállás-hozzárendelés a tétel leírása alapján történik." : "")));
+    }
+  } catch (e) { setConn("err"); errorBox(box, e); }
+}
+
+async function loadPending() {
+  const box = $("#pendingBody");
+  box.innerHTML = '<div class="loading">Betöltés…</div>';
+  try {
+    const data = await mcpCall("list_pending");
+    setConn("ok");
+    const all = Array.isArray(data) ? data : (data.entries || []);
+    updatePendBadge(all.length);            // badge = összes függő (globális jelzés)
+    const list = filterByProperty(all);
+    lastData.pending = list;
+    if (!list.length) {
+      box.innerHTML = '<div class="empty">' +
+        (propertyActive() ? 'Nincs jóváhagyásra váró tétel ehhez a szálláshoz. 🌿' : 'Nincs jóváhagyásra váró tétel. 🌿') +
+        '</div>'; return;
+    }
+    const tbl = el("table");
+    tbl.innerHTML = `<thead><tr>
+      <th>Dátum</th><th>Leírás</th><th class="hide-sm">Könyvelés</th>
+      <th class="amt">Összeg</th><th class="amt">Művelet</th></tr></thead>`;
+    const tb = el("tbody");
+    list.forEach(en => {
+      const tr = el("tr");
+      tr.appendChild(el("td", "mono", en.entry_date || ""));
+      const dtd = el("td"); dtd.appendChild(el("div", null, en.description || ""));
+      if (en.submitted_by) dtd.appendChild(el("div", "lines", "beküldte: " + en.submitted_by));
+      tr.appendChild(dtd);
+      tr.appendChild(linesCell(en.journal_lines));
+      tr.appendChild(el("td", "amt num", fmtFt(entryAmount(en))));
+      const atd = el("td"); const acts = el("div", "row-actions");
+      const ap = el("button", "btn btn-approve btn-sm", "Jóváhagy");
+      ap.onclick = () => act("approve_entry", en.id, ap);
+      const rj = el("button", "btn btn-reject btn-sm", "Elvet");
+      rj.onclick = () => act("reject_entry", en.id, rj);
+      acts.append(ap, rj); atd.appendChild(acts); tr.appendChild(atd);
+      tb.appendChild(tr);
+    });
+    tbl.appendChild(tb); box.innerHTML = ""; box.appendChild(tbl);
+  } catch (e) { setConn("err"); errorBox(box, e); }
+}
+
+async function act(tool, id, btn) {
+  const original = btn.textContent; btn.textContent = "…"; btn.disabled = true;
+  try {
+    await mcpCall(tool, { id });
+    await loadPending();
+    if ($("#view-summary").classList.contains("active")) loadSummary();
+  } catch (e) {
+    btn.textContent = original; btn.disabled = false;
+    alert("Hiba: " + (e.message || e));
+  }
+}
+
+async function loadEntries() {
+  const box = $("#entriesBody");
+  const status = $("#entryStatus").value;
+  box.innerHTML = '<div class="loading">Betöltés…</div>';
+  try {
+    const data = await mcpCall("list_entries", { status, limit: 50, ...periodArgs() });
+    setConn("ok");
+    const list = filterByProperty(Array.isArray(data) ? data : (data.entries || []));
+    lastData.entries = list;
+    if (!list.length) {
+      box.innerHTML = '<div class="empty">' +
+        (propertyActive() ? 'Nincs tétel ehhez a szálláshoz ezzel az állapottal.' : 'Nincs tétel ezzel az állapottal.') +
+        '</div>'; return;
+    }
+    const tbl = el("table");
+    tbl.innerHTML = `<thead><tr>
+      <th>Dátum</th><th>Leírás</th><th class="hide-sm">Könyvelés</th>
+      <th class="amt">Összeg</th><th>Állapot</th></tr></thead>`;
+    const tb = el("tbody");
+    list.forEach(en => {
+      const tr = el("tr");
+      tr.appendChild(el("td", "mono", en.entry_date || ""));
+      tr.appendChild(el("td", null, en.description || ""));
+      tr.appendChild(linesCell(en.journal_lines));
+      tr.appendChild(el("td", "amt num", fmtFt(entryAmount(en))));
+      const st = (en.status || status || "").toLowerCase();
+      const map = { approved: "approved", pending: "pending", rejected: "rejected" };
+      const std = el("td");
+      const pill = el("span", "pill " + (map[st] || "approved"),
+        st === "pending" ? "függő" : st === "rejected" ? "elvetett" : "jóváhagyott");
+      std.appendChild(pill); tr.appendChild(std);
+      tb.appendChild(tr);
+    });
+    tbl.appendChild(tb); box.innerHTML = ""; box.appendChild(tbl);
+  } catch (e) { setConn("err"); errorBox(box, e); }
+}
+
+/* =========================================================================
+   Beruházások és hitelek nézet — élő adatokból számolva.
+   Bruttó érték / écs a főkönyvi kivonatból; a Kisfaludy- és tagi-hitel
+   felhasználás a jóváhagyott tételek leírásából (kulcsszó szerint).
+   ========================================================================= */
+const CAPITAL_ASSETS = [
+  { gross: "13", dep: "138", label: "Jacuzzi (berendezés)" },
+  { gross: "11", dep: "118", label: "Ingatlan / medence-kert fejlesztés" }
+];
+const LOAN_ACCOUNTS = [
+  { code: "471",  label: "Kisfaludy hitel" },
+  { code: "4721", label: "Tagi hitel – Anya" },
+  { code: "4722", label: "Tagi hitel – Apa" }
+];
+
+function findAcc(rows, code) {
+  return rows.find(r => String(r.code || r.account_code) === code)
+      || { total_debit: 0, total_credit: 0, name: "", type: "" };
+}
+function entryText(en) { return ((en.raw_input || "") + " " + (en.description || "")).toLowerCase(); }
+function debitTo(en, prefix) {
+  if (!Array.isArray(en.journal_lines)) return 0;
+  return en.journal_lines
+    .filter(l => l.side === "debit" && String(l.account_code).startsWith(prefix))
+    .reduce((a, l) => a + (l.amount || 0), 0);
+}
+
+async function loadCapital() {
+  const box = $("#capitalBody");
+  box.innerHTML = '<div class="loading">Betöltés…</div>';
+  try {
+    // FONTOS: ez a nézet szándékosan MINDIG a teljes előzményt kéri le
+    // (nincs ...periodArgs() a lenti hívásban). A kártyák és táblázatok
+    // (bruttó/nettó érték, fennálló hitelegyenleg, "még felhasználható")
+    // ÁLLOMÁNY-jellegű záróegyenlegek, nem időszaki forgalom — egy
+    // időszak-szűrő nem teheti hamisan alacsonnyá a valós fennálló
+    // egyenleget. Az időszak-szűrő ezért erre a fülre nem vonatkozik;
+    // a szállás-szűrő viszont igen (lásd lent).
+    const [ledger, entriesData] = await Promise.all([
+      mcpCall("ledger_summary"),
+      mcpCall("list_entries", { status: "approved", limit: 300 })
+    ]);
+    setConn("ok");
+    const ledgerRows = Array.isArray(ledger) ? ledger : (ledger.accounts || ledger.rows || []);
+    const entries = filterByProperty(Array.isArray(entriesData) ? entriesData : (entriesData.entries || []));
+    // Szállás-szűrésnél a forgalmat a (szűrt) tételekből számoljuk; e nélkül
+    // a főkönyvi kivonat a mérvadó forrás. Időszak-szűrő ide NEM számít bele.
+    const rows = propertyActive()
+      ? Object.entries(totalsFromEntries(entries)).map(([code, t]) => {
+          const meta = ledgerRows.find(r => String(r.code || r.account_code) === code) || {};
+          return { code, type: meta.type, total_debit: t.total_debit, total_credit: t.total_credit };
+        })
+      : ledgerRows;
+
+    // 1. Beruházások (bruttó, écs, nettó)
+    const invest = CAPITAL_ASSETS.map(a => {
+      const g = findAcc(rows, a.gross), d = findAcc(rows, a.dep);
+      const gross = (g.total_debit || 0) - (g.total_credit || 0);
+      const dep = (d.total_credit || 0) - (d.total_debit || 0);
+      return { code: a.gross, label: a.label, gross, dep, net: gross - dep };
+    }).filter(r => r.gross !== 0 || r.dep !== 0);
+
+    // 2. Hitelforrások (beérkezett, törlesztve, egyenleg)
+    const loans = LOAN_ACCOUNTS.map(l => {
+      const r = findAcc(rows, l.code);
+      return { code: l.code, label: l.label,
+        received: r.total_credit || 0, repaid: r.total_debit || 0,
+        balance: (r.total_credit || 0) - (r.total_debit || 0) };
+    }).filter(r => r.received !== 0 || r.repaid !== 0);
+
+    // 3. Kisfaludy felhasználás: jóváhagyott tételek, amelyek Kisfaludy-megjelölésűek
+    //    és a 11-es beruházási számlát terhelik.
+    const kisfaludyItems = entries
+      .filter(en => entryText(en).includes("kisfaludy") && debitTo(en, "11") > 0)
+      .map(en => ({ date: en.entry_date, desc: en.description || "", amount: debitTo(en, "11") }))
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    const kisfaludyUsed = kisfaludyItems.reduce((a, r) => a + r.amount, 0);
+    const kisfaludyLoan = loans.find(l => l.code === "471");
+    const kisfaludyRemaining = (kisfaludyLoan ? kisfaludyLoan.received : 0) - kisfaludyUsed;
+
+    // 4. A 11-es fejlesztés forrás szerinti bontása (megjelölés alapján)
+    const acc11 = findAcc(rows, "11");
+    const total11 = (acc11.total_debit || 0) - (acc11.total_credit || 0);
+    const creditTo = (en, prefix) => Array.isArray(en.journal_lines)
+      ? en.journal_lines.filter(l => l.side === "credit" && String(l.account_code).startsWith(prefix))
+          .reduce((a, l) => a + (l.amount || 0), 0) : 0;
+    const apa11 = entries
+      .filter(en => (entryText(en).includes("apa tagi") || creditTo(en, "4722") > 0) && debitTo(en, "11") > 0)
+      .reduce((a, en) => a + debitTo(en, "11"), 0);
+    const other11 = total11 - kisfaludyUsed - apa11;
+    const split = [
+      { label: "Kisfaludy hitelből", amount: kisfaludyUsed },
+      { label: "Apa tagi hiteléből", amount: apa11 },
+      { label: "Egyéb forrásból (készpénz stb.)", amount: other11 }
+    ].filter(r => r.amount !== 0);
+
+    lastData.capital = { invest, loans, kisfaludyItems, kisfaludyUsed, kisfaludyRemaining, split, total11 };
+
+    // ---- render ----
+    box.innerHTML = "";
+
+    const cards = el("div", "cards");
+    const totalGross = invest.reduce((a, r) => a + r.gross, 0);
+    const totalNet = invest.reduce((a, r) => a + r.net, 0);
+    const totalLoanBal = loans.reduce((a, r) => a + r.balance, 0);
+    [["Beruházások bruttó", totalGross], ["Beruházások nettó", totalNet],
+     ["Fennálló hiteltartozás", totalLoanBal], ["Kisfaludy még felhasználható", kisfaludyRemaining]
+    ].forEach(([k, v]) => {
+      const c = el("div", "card");
+      c.appendChild(el("div", "k", k));
+      const vv = el("div", "v"); vv.textContent = fmtFt(v); c.appendChild(vv);
+      cards.appendChild(c);
+    });
+    box.appendChild(cards);
+
+    box.appendChild(el("h3", "block-title", "Beruházások (befektetett eszközök)"));
+    box.appendChild(buildTable(
+      ["Számla", "Megnevezés", "Bruttó érték", "Écs", "Nettó érték"],
+      invest.map(r => [r.code, r.label, fmtFt(r.gross), fmtFt(r.dep), fmtFt(r.net)]),
+      ["", "Összesen", fmtFt(totalGross), fmtFt(invest.reduce((a, r) => a + r.dep, 0)), fmtFt(totalNet)],
+      [2, 3, 4]
+    ));
+
+    box.appendChild(el("h3", "block-title", "Hitelforrások"));
+    box.appendChild(buildTable(
+      ["Számla", "Forrás", "Beérkezett", "Törlesztve", "Fennálló egyenleg"],
+      loans.map(r => [r.code, r.label, fmtFt(r.received), fmtFt(r.repaid), fmtFt(r.balance)]),
+      ["", "Összesen", fmtFt(loans.reduce((a, r) => a + r.received, 0)),
+        fmtFt(loans.reduce((a, r) => a + r.repaid, 0)), fmtFt(totalLoanBal)],
+      [2, 3, 4]
+    ));
+
+    box.appendChild(el("h3", "block-title", "Kisfaludy hitel felhasználása"));
+    if (kisfaludyItems.length) {
+      box.appendChild(buildTable(
+        ["Dátum", "Tétel", "Összeg"],
+        kisfaludyItems.map(r => [r.date, r.desc, fmtFt(r.amount)]),
+        ["", "Felhasznált összesen (fennmaradó: " + fmtFt(kisfaludyRemaining) + ")", fmtFt(kisfaludyUsed)],
+        [2]
+      ));
+    } else {
+      box.appendChild(el("div", "empty", "Nincs Kisfaludy-megjelölésű beruházási tétel."));
+    }
+
+    box.appendChild(el("h3", "block-title", "A 11-es fejlesztés forrás szerinti bontása"));
+    box.appendChild(buildTable(
+      ["Forrás", "Összeg"],
+      split.map(r => [r.label, fmtFt(r.amount)]),
+      ["Összesen a 11-es számlán", fmtFt(total11)],
+      [1]
+    ));
+
+    box.appendChild(el("div", "foot-note",
+      "Ez a fül mindig a teljes előzményből számolt, aktuális záróegyenlegeket mutatja — az időszak-szűrő " +
+      "erre a fülre nem vonatkozik. " +
+      (propertyActive() ? "Szállás-szűrve: " + propLabel(propertyFilter.code) + ". " : "") +
+      "A forrás–felhasználás párosítás a tételek megjelölésén alapul, nem banki pénzáramlás-követésen. " +
+      "A 11-es fejlesztésre még nincs értékcsökkenés elszámolva; a jacuzzi écs-je 5 éves lineáris leírással fut."));
+  } catch (e) { setConn("err"); errorBox(box, e); }
+}
+
+function buildTable(headers, rows, totalRow, rightAlignIdx = []) {
+  const tbl = el("table");
+  const thead = el("thead"); const htr = el("tr");
+  headers.forEach((h, i) => { const th = el("th", null, h); if (rightAlignIdx.includes(i)) th.style.textAlign = "right"; htr.appendChild(th); });
+  thead.appendChild(htr); tbl.appendChild(thead);
+  const tb = el("tbody");
+  rows.forEach(r => {
+    const tr = el("tr");
+    r.forEach((c, i) => tr.appendChild(el("td", rightAlignIdx.includes(i) ? "amt num" : null, c)));
+    tb.appendChild(tr);
+  });
+  if (totalRow) {
+    const tr = el("tr", "total-row");
+    totalRow.forEach((c, i) => tr.appendChild(el("td", rightAlignIdx.includes(i) ? "amt num" : null, c)));
+    tb.appendChild(tr);
+  }
+  tbl.appendChild(tb);
+  return tbl;
+}
+
+/* =========================================================================
+   Számlázó nézet — a lekönyvelt bevételi tételekből (911/912 jóváírás)
+   származtatott foglalás-sorok, a számlázó Excel-sablon logikája szerint:
+     elszámolás alap = 911 + 912 jóváírás
+     naponta (IFA nélkül) = (alap − IFA) / éjszakák
+   Szolgáltatási díj szabályok:
+     · Füred: alap × 25%
+     · Akarattya 2026. május végéig: alap × 25%
+     · Akarattya 2026. júniustól: fix 135 000 Ft / hónap (nem foglalásonként)
+     · Castle, Csalán: nincs szolgáltatási díj
+   Az éjszakák/fők számát és (912 híján) az IFA-t a tétel szövegéből olvassa:
+   „2 éj", „4 fő", „IFA 3000". Fizetés módja: T 381 → bank, T 382 → készpénz.
+   ========================================================================= */
+const BILLING_FEE_RATE = 0.25;
+const AKARATTYA_FIXED_FROM = "2026-06";        // ettől a hónaptól fix díj
+const AKARATTYA_FIXED_MONTHLY = 135000;        // Ft / hó
+
+// Foglalásonkénti díj a szállás és a dátum alapján.
+// mode: "pct" (25%) | "fixed" (fix havi hatálya alatt, a soron 0) | "none" | "unknown"
+function feeOf(prop, date, base) {
+  const ym = String(date || "").slice(0, 7);
+  if (prop === "fured") return { amount: base * BILLING_FEE_RATE, mode: "pct" };
+  if (prop === "akarattya") {
+    if (ym >= AKARATTYA_FIXED_FROM) return { amount: 0, mode: "fixed" };
+    return { amount: base * BILLING_FEE_RATE, mode: "pct" };
+  }
+  if (prop === "castle" || prop === "csalan") return { amount: 0, mode: "none" };
+  return { amount: 0, mode: "unknown" };
+}
+
+// Hónap-lista "YYYY-MM"-től "YYYY-MM"-ig (mindkét vég inkluzív).
+function monthList(fromYm, toYm) {
+  const out = [];
+  if (!fromYm || !toYm || fromYm > toYm) return out;
+  let [y, m] = fromYm.split("-").map(Number);
+  const [ey, em] = toYm.split("-").map(Number);
+  while ((y < ey || (y === ey && m <= em)) && out.length < 240) {
+    out.push(y + "-" + String(m).padStart(2, "0"));
+    m++; if (m > 12) { m = 1; y++; }
+  }
+  return out;
+}
+
+function billingRowOf(en) {
+  if (!Array.isArray(en.journal_lines)) return null;
+  const credNet = code => en.journal_lines
+    .filter(l => String(l.account_code) === code)
+    .reduce((a, l) => a + (l.side === "credit" ? (l.amount || 0) : -(l.amount || 0)), 0);
+  const base911 = credNet("911"), base912 = credNet("912");
+  const base = base911 + base912;
+  if (base <= 0) return null;                       // nem bevételi tétel
+
+  const txt = (en.description || "") + " " + (en.raw_input || "");
+  let ifa = base912 > 0 ? base912
+    : Number(((txt.match(/ifa\s*[:=]?\s*([\d][\d\s.]*)/i) || [])[1] || "").replace(/[\s.]/g, "")) || 0;
+  const nights = Number((txt.match(/(\d+)\s*éj/i) || [])[1]) || null;
+  const guests = Number((txt.match(/(\d+)\s*fő/i) || [])[1]) || null;
+  const perDay = nights ? (base - ifa) / nights : null;
+
+  const prop = propertyOf(en);
+  const fee = feeOf(prop, en.entry_date, base);
+
+  const hasDebit = code => en.journal_lines.some(l => String(l.account_code) === code && l.side === "debit");
+  const pay = hasDebit("381") && hasDebit("382") ? "bank + kp"
+    : hasDebit("381") ? "bank" : hasDebit("382") ? "készpénz" : "–";
+
+  return { date: en.entry_date || "", desc: en.description || "",
+    prop, base, ifa, nights, guests, perDay, fee: fee.amount, feeMode: fee.mode, pay };
+}
+
+async function loadBilling() {
+  const box = $("#billingBody");
+  box.innerHTML = '<div class="loading">Betöltés…</div>';
+  try {
+    const data = await mcpCall("list_entries", { status: "approved", limit: 300, ...periodArgs() });
+    setConn("ok");
+    const entries = filterByProperty(Array.isArray(data) ? data : (data.entries || []));
+    const bookingRows = entries.map(billingRowOf).filter(Boolean);
+
+    // Akarattya fix havi díja (2026-06-tól): hónaponként egy szintetikus sor,
+    // az aktív időszak-szűrő és a fix díj kezdete metszetében.
+    let fixedRows = [];
+    if (!propertyActive() || propertyFilter.code === "akarattya") {
+      const now = new Date();
+      const curYm = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
+      const fromYm = periodFilter.from ? periodFilter.from.slice(0, 7) : AKARATTYA_FIXED_FROM;
+      const toYm = periodFilter.to ? periodFilter.to.slice(0, 7) : curYm;
+      const start = fromYm > AKARATTYA_FIXED_FROM ? fromYm : AKARATTYA_FIXED_FROM;
+      fixedRows = monthList(start, toYm).map(ym => ({
+        synthetic: true, date: ym,
+        desc: "Fix havi szolgáltatási díj – Akarattya",
+        prop: "akarattya", base: 0, ifa: 0, nights: null, guests: null,
+        perDay: null, fee: AKARATTYA_FIXED_MONTHLY, feeMode: "fixedRow", pay: "–"
+      }));
+    }
+
+    const rows = bookingRows.concat(fixedRows)
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    lastData.billing = rows;
+
+    if (!rows.length) {
+      box.innerHTML = '<div class="empty">Nincs lekönyvelt bevétel ' +
+        ((periodActive() || propertyActive()) ? 'a kiválasztott szűrésben.' : 'a főkönyvben.') + '</div>';
+      return;
+    }
+
+    const tBase = bookingRows.reduce((a, r) => a + r.base, 0);
+    const tIfa  = bookingRows.reduce((a, r) => a + r.ifa, 0);
+    const tFee  = rows.reduce((a, r) => a + r.fee, 0);
+    const tFix  = fixedRows.reduce((a, r) => a + r.fee, 0);
+    const tN    = bookingRows.reduce((a, r) => a + (r.nights || 0), 0);
+
+    box.innerHTML = "";
+    const cards = el("div", "cards");
+    [["Elszámolás alap Σ", fmtFt(Math.round(tBase))],
+     ["IFA Σ", fmtFt(Math.round(tIfa))],
+     ["Szolg. díj Σ", fmtFt(Math.round(tFee))],
+     ["ebből fix havi (Akarattya)", tFix ? fmtFt(tFix) + " · " + fixedRows.length + " hó" : "–"],
+     ["Foglalások", String(bookingRows.length)],
+     ["Átlag / éjszaka", tN ? fmtFt(Math.round((tBase - tIfa) / tN)) : "–"]
+    ].forEach(([k, v]) => {
+      const c = el("div", "card");
+      c.appendChild(el("div", "k", k));
+      const vv = el("div", "v"); vv.textContent = v; c.appendChild(vv);
+      cards.appendChild(c);
+    });
+    box.appendChild(cards);
+
+    const feeCell = r =>
+      r.feeMode === "pct" ? fmtFt(Math.round(r.fee))
+      : r.feeMode === "fixedRow" ? fmtFt(r.fee)
+      : r.feeMode === "fixed" ? "fix havi"
+      : "–";
+
+    box.appendChild(el("h3", "block-title", "Foglalás-sorok"));
+    box.appendChild(buildTable(
+      ["Dátum", "Vendég / leírás", "Szállás", "Éj", "Fő",
+       "Elszámolás alap", "IFA", "Naponta (IFA nélkül)", "Szolg. díj", "Fizetés"],
+      rows.map(r => [r.date, r.desc, r.prop ? propLabel(r.prop) : "–",
+        r.nights ?? "–", r.guests ?? "–",
+        r.synthetic ? "–" : fmtFt(Math.round(r.base)),
+        r.ifa ? fmtFt(Math.round(r.ifa)) : "–",
+        r.perDay != null ? fmtFt(Math.round(r.perDay)) : "–",
+        feeCell(r), r.pay]),
+      ["", "Összesen · " + bookingRows.length + " foglalás" +
+        (fixedRows.length ? " + " + fixedRows.length + " hó fix díj" : ""), "", tN || "–", "",
+        fmtFt(Math.round(tBase)), fmtFt(Math.round(tIfa)),
+        tN ? fmtFt(Math.round((tBase - tIfa) / tN)) : "–",
+        fmtFt(Math.round(tFee)), ""],
+      [3, 4, 5, 6, 7, 8]
+    ));
+
+    box.appendChild(el("div", "foot-note",
+      "A sorok a jóváhagyott bevételi tételekből épülnek (911 bérleti díj + 912 IFA-bevétel). " +
+      "Elszámolás alap = 911 + 912 · Naponta = (alap − IFA) / éjszakák. " +
+      "Szolgáltatási díj: Füred 25% · Akarattya 2026. május végéig 25%, júniustól fix " +
+      fmtFt(AKARATTYA_FIXED_MONTHLY) + "/hó (külön havi sorként, a foglalás-sorokon „fix havi” jelöléssel) · " +
+      "Castle és Csalán: nincs díj. Szállás nélküli tételnél a díj nem számolható („–”). " +
+      "Az éjszakák/fők száma és az IFA a tétel szövegéből kerül kiolvasásra („2 éj”, „4 fő”, „IFA 3000”). " +
+      "Fizetés: 381 → bank, 382 → készpénz."));
+  } catch (e) { setConn("err"); errorBox(box, e); }
+}
+
+/* =========================================================================
+   Excel-export — az aktuálisan betöltött adatokból (SheetJS).
+   ========================================================================= */
+function exportView(view) {
+  if (typeof XLSX === "undefined") { alert("Az Excel-modul nem töltődött be. Ellenőrizd az internetkapcsolatot, majd frissítsd az oldalt."); return; }
+  const stamp = new Date().toISOString().slice(0, 10);
+  const wb = XLSX.utils.book_new();
+  const linesStr = en => Array.isArray(en.journal_lines)
+    ? en.journal_lines.map(l => (l.side === "debit" ? "T" : "K") + " " + l.account_code + " " + (l.amount || 0)).join(" | ") : "";
+
+  if (view === "summary") {
+    const rows = lastData.summary;
+    if (!rows || !rows.length) { alert("Előbb töltsd be a főkönyvi kivonatot."); return; }
+    const aoa = [["Kód", "Megnevezés", "Típus", "Terhelés", "Jóváírás", "Egyenleg"]];
+    rows.forEach(r => aoa.push([r.code || r.account_code, r.name || r.account_name, String(r.type || "").trim(),
+      r.total_debit || 0, r.total_credit || 0, accBalance(r)]));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), "Fokonyvi kivonat");
+    XLSX.writeFile(wb, `chillgarden_fokonyv${periodSuffix()}${propertySuffix()}_${stamp}.xlsx`);
+  }
+  else if (view === "pending") {
+    const list = lastData.pending;
+    if (!list) { alert("Előbb töltsd be a függő tételeket."); return; }
+    const aoa = [["Dátum", "Leírás", "Beküldte", "Könyvelés", "Összeg"]];
+    list.forEach(en => aoa.push([en.entry_date, en.description || "", en.submitted_by || "", linesStr(en), entryAmount(en)]));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), "Fuggo tetelek");
+    XLSX.writeFile(wb, `chillgarden_fuggo${propertySuffix()}_${stamp}.xlsx`);
+  }
+  else if (view === "entries") {
+    const list = lastData.entries;
+    if (!list || !list.length) { alert("Előbb töltsd be a tételeket."); return; }
+    const status = $("#entryStatus").value;
+    const aoa = [["Dátum", "Leírás", "Könyvelés", "Összeg", "Állapot", "Beküldte"]];
+    list.forEach(en => aoa.push([en.entry_date, en.description || "", linesStr(en), entryAmount(en), en.status || status, en.submitted_by || ""]));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), "Tetelek");
+    XLSX.writeFile(wb, `chillgarden_tetelek_${status}${periodSuffix()}${propertySuffix()}_${stamp}.xlsx`);
+  }
+  else if (view === "capital") {
+    const d = lastData.capital;
+    if (!d) { alert("Előbb töltsd be a Beruházások és hitelek fület."); return; }
+    const s1 = [["Számla", "Megnevezés", "Bruttó érték", "Écs", "Nettó érték"]];
+    d.invest.forEach(r => s1.push([r.code, r.label, r.gross, r.dep, r.net]));
+    s1.push(["", "Összesen", d.invest.reduce((a, r) => a + r.gross, 0),
+      d.invest.reduce((a, r) => a + r.dep, 0), d.invest.reduce((a, r) => a + r.net, 0)]);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(s1), "Beruhazasok");
+
+    const s2 = [["Számla", "Forrás", "Beérkezett", "Törlesztve", "Fennálló egyenleg"]];
+    d.loans.forEach(r => s2.push([r.code, r.label, r.received, r.repaid, r.balance]));
+    s2.push(["", "Összesen", d.loans.reduce((a, r) => a + r.received, 0),
+      d.loans.reduce((a, r) => a + r.repaid, 0), d.loans.reduce((a, r) => a + r.balance, 0)]);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(s2), "Hitelforrasok");
+
+    const s3 = [["Dátum", "Tétel", "Összeg"]];
+    d.kisfaludyItems.forEach(r => s3.push([r.date, r.desc, r.amount]));
+    s3.push(["", "Felhasznált összesen", d.kisfaludyUsed]);
+    s3.push(["", "Fennmaradó", d.kisfaludyRemaining]);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(s3), "Kisfaludy felhasznalas");
+
+    const s4 = [["Forrás", "Összeg"]];
+    d.split.forEach(r => s4.push([r.label, r.amount]));
+    s4.push(["Összesen a 11-es számlán", d.total11]);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(s4), "11-es forrasbontas");
+
+    XLSX.writeFile(wb, `chillgarden_beruhazasok_hitelek${periodSuffix()}${propertySuffix()}_${stamp}.xlsx`);
+  }
+  else if (view === "billing") {
+    const rows = lastData.billing;
+    if (!rows || !rows.length) { alert("Előbb töltsd be a Számlázó fület."); return; }
+    const aoa = [["Dátum", "Vendég / leírás", "Szállás", "Éjszakák", "Fő",
+      "Elszámolás alap", "IFA", "Naponta (IFA nélkül)", "Szolg. díj", "Díj típusa", "Fizetés"]];
+    const modeLabel = m => m === "pct" ? "25%" : m === "fixedRow" ? "fix havi"
+      : m === "fixed" ? "fix havi hatálya alatt" : m === "none" ? "nincs díj" : "ismeretlen szállás";
+    rows.forEach(r => aoa.push([r.date, r.desc, r.prop ? propLabel(r.prop) : "",
+      r.nights ?? "", r.guests ?? "",
+      r.synthetic ? "" : Math.round(r.base), Math.round(r.ifa),
+      r.perDay != null ? Math.round(r.perDay) : "", Math.round(r.fee), modeLabel(r.feeMode), r.pay]));
+    const bk = rows.filter(r => !r.synthetic);
+    const tN = bk.reduce((a, r) => a + (r.nights || 0), 0);
+    aoa.push(["", "Összesen", "", tN || "", "",
+      Math.round(bk.reduce((a, r) => a + r.base, 0)),
+      Math.round(bk.reduce((a, r) => a + r.ifa, 0)), "",
+      Math.round(rows.reduce((a, r) => a + r.fee, 0)), "", ""]);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), "Szamlazo");
+    XLSX.writeFile(wb, `chillgarden_szamlazo${periodSuffix()}${propertySuffix()}_${stamp}.xlsx`);
+  }
+}
+
+function linesCell(lines) {
+  const td = el("td", "hide-sm lines");
+  if (Array.isArray(lines)) {
+    lines.forEach(l => {
+      const s = el("div");
+      const side = l.side === "debit" ? "T" : "K";
+      s.innerHTML = `<span>${side} ${l.account_code}</span> · ${fmtFt(l.amount)}`;
+      td.appendChild(s);
+    });
+  }
+  return td;
+}
+function entryAmount(en) {
+  if (typeof en.amount === "number") return en.amount;
+  if (Array.isArray(en.journal_lines)) {
+    const d = en.journal_lines.filter(l => l.side === "debit").reduce((a, l) => a + (l.amount || 0), 0);
+    if (d) return d;
+    return en.journal_lines.reduce((a, l) => a + (l.amount || 0), 0) / 2;
+  }
+  return 0;
+}
+function updatePendBadge(n) {
+  const b = $("#pendBadge");
+  if (n > 0) { b.style.display = "inline-block"; b.textContent = n; }
+  else b.style.display = "none";
+}
+
+/* =========================================================================
+   Navigáció + életciklus
+   ========================================================================= */
+function showView(name) {
+  document.querySelectorAll("nav.tabs button").forEach(b => b.classList.toggle("active", b.dataset.view === name));
+  document.querySelectorAll("section.view").forEach(s => s.classList.toggle("active", s.id === "view-" + name));
+  if (name === "summary") loadSummary();
+  if (name === "pending") loadPending();
+  if (name === "entries") loadEntries();
+  if (name === "capital") loadCapital();
+  if (name === "billing") loadBilling();
+}
+
+function enterApp() {
+  $("#setupScreen").style.display = "none";
+  $("#appShell").classList.add("active");
+  loadSummary();
+  loadPending(); // a badge frissítéséhez a háttérben
+}
+
+function doConnect() {
+  const url = $("#inpUrl").value.trim();
+  const token = $("#inpToken").value.trim();
+  if (!url || !token) { alert("Add meg a szerver címét és a tokent is."); return; }
+  if (!/^https?:\/\//.test(url)) { alert("A szerver címe http:// vagy https:// előtaggal kezdődjön."); return; }
+  saveConfig({ url, token });
+  enterApp();
+}
+
+function doLogout() {
+  if (!confirm("Kijelentkezel? A tokened törlődik ebből a böngészőből.")) return;
+  clearConfig();
+  _authMode = null;
+  propertyFilter.code = "";
+  if ($("#propertyFilter")) $("#propertyFilter").value = "";
+  updatePropNote();
+  // Időszak-szűrő és gyorsítótárazott adat visszaállítása — más master
+  // jelentkezhet be ugyanebben a böngészőben, ne öröklődjön se a szűrés,
+  // se a korábbi felhasználó exportálható adata.
+  periodFilter.from = periodFilter.to = null;
+  if ($("#fromDate")) $("#fromDate").value = "";
+  if ($("#toDate")) $("#toDate").value = "";
+  if ($("#periodInfo")) $("#periodInfo").textContent = "";
+  lastData.summary = lastData.pending = lastData.entries = lastData.capital = lastData.billing = null;
+  updatePendBadge(0);
+  $("#appShell").classList.remove("active");
+  $("#setupScreen").style.display = "grid";
+  $("#inpToken").value = "";
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  $("#btnConnect").onclick = doConnect;
+  $("#inpToken").addEventListener("keydown", e => { if (e.key === "Enter") doConnect(); });
+  $("#btnRefresh").onclick = () => {
+    const active = document.querySelector("nav.tabs button.active").dataset.view;
+    showView(active);
+  };
+  $("#btnLogout").onclick = doLogout;
+  $("#entryStatus").onchange = loadEntries;
+  document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => showView(b.dataset.view));
+  document.querySelectorAll("[data-export]").forEach(b => b.onclick = () => exportView(b.dataset.export));
+
+  const refreshActive = () => showView(document.querySelector("nav.tabs button.active").dataset.view);
+  $("#btnApplyPeriod").onclick = () => {
+    const from = $("#fromDate").value || null, to = $("#toDate").value || null;
+    if (from && to && from > to) { alert("A kezdő dátum nem lehet későbbi a záró dátumnál."); return; }
+    periodFilter.from = from; periodFilter.to = to;
+    $("#periodInfo").textContent = periodActive()
+      ? "Szűrve: " + periodLabel() + " (a Jóváhagyásra vár fülre nem vonatkozik)" : "";
+    refreshActive();
+  };
+  $("#btnClearPeriod").onclick = () => {
+    periodFilter.from = periodFilter.to = null;
+    $("#fromDate").value = ""; $("#toDate").value = "";
+    $("#periodInfo").textContent = "";
+    refreshActive();
+  };
+  $("#propertyFilter").onchange = () => {
+    propertyFilter.code = $("#propertyFilter").value;
+    updatePropNote();
+    refreshActive();
+    loadPending(); // badge + esetleges függő-lista frissítése a háttérben
+  };
+
+  // Van már mentett kapcsolat? Akkor egyből az appot mutatjuk.
+  if (loadConfig()) enterApp();
+});
+</script>
+</body>
+</html>
