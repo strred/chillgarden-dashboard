@@ -7,6 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <title>Chill Garden – Könyvelési műszerfal</title>
+<link rel="icon" type="image/png" href="favicon.png">
 <!--
   BIZTONSÁGI MEGJEGYZÉS
   ---------------------
@@ -102,7 +103,9 @@
     padding: 16px 24px; border-bottom: 1px solid var(--sage-line);
     background: var(--card); position: sticky; top: 0; z-index: 10;
   }
-  .brand { display: flex; align-items: baseline; gap: 12px; }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .brand-logo { height: 48px; width: auto; display: block; align-self: center; }
+  .setup-logo { height: 72px; width: auto; display: block; margin-bottom: 14px; }
   .brand .leaf { font-family: "Fraunces", serif; font-size: 20px; color: var(--pine); }
   .brand .sub { font-size: 12px; color: var(--ink-soft); letter-spacing: .04em; }
   .topbar-actions { display: flex; align-items: center; gap: 10px; }
@@ -202,7 +205,8 @@
 <!-- ============ SETUP SCREEN ============ -->
 <div class="setup-wrap" id="setupScreen">
   <div class="setup">
-    <div class="mark">Chill Garden · könyvelés</div>
+    <img class="setup-logo" src="logo.png" alt="Chill Garden">
+    <div class="mark">könyvelés</div>
     <h1>Csatlakozás a szerverhez</h1>
     <p class="lead">Add meg a szerver címét és a saját tokenedet. Ezek csak a te böngésződben tárolódnak — ebben a fájlban semmilyen adat nincs elmentve.</p>
 
@@ -231,7 +235,7 @@
 <div class="shell" id="appShell">
   <header class="topbar">
     <div class="brand">
-      <span class="leaf">❧ Chill Garden</span>
+      <img class="brand-logo" src="logo.png" alt="Chill Garden">
       <span class="sub">könyvelési műszerfal</span>
     </div>
     <div class="topbar-actions">
