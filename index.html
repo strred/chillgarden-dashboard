@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdnjs.cloudflare.com 'sha256-R/FADVhgcD+mdZ6HufXRYJXZHMWWtSVgxvPnm9ntXRk='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://*.up.railway.app; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdnjs.cloudflare.com 'sha256-CvCy216ywkZeICvi47hrxIzWlQq0nm1Eo2xvlpxY9Vw='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://*.up.railway.app; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <title>Chill Garden – Könyvelési műszerfal</title>
@@ -488,6 +488,12 @@ const $ = sel => document.querySelector(sel);
 const fmtFt = n => (typeof n === "number" ? n.toLocaleString("hu-HU") : n) + " Ft";
 
 // Az utoljára betöltött adatok nézetenként — ebből készül az Excel-export.
+// Egy lekérés legfeljebb ennyi tételt kér; ha eléri, a nézet figyelmeztet.
+const ENTRY_LIMIT = 1000;
+function truncNote(box, n) {
+  if (n >= ENTRY_LIMIT) box.appendChild(el("div", "errbox",
+    "Figyelem: a szerver legalább " + ENTRY_LIMIT + " tételt adott vissza, a lista csonka lehet. Szűkítsd az időszakot."));
+}
 const lastData = { summary: null, pending: null, entries: null, capital: null, cashflow: null, billing: null };
 
 // Számla egyenlege a jellegének megfelelő előjellel (eszköz/költség: T−K, forrás/bevétel: K−T).
@@ -618,7 +624,7 @@ async function loadSummary() {
       // jóváhagyott tételekből számoljuk (számla-törzs a kivonatból).
       const [ledger, entriesData] = await Promise.all([
         mcpCall("ledger_summary"),
-        mcpCall("list_entries", { status: "approved", limit: 300, ...periodArgs() })
+        mcpCall("list_entries", { status: "approved", limit: ENTRY_LIMIT, ...periodArgs() })
       ]);
       const meta = Array.isArray(ledger) ? ledger : (ledger.accounts || ledger.rows || []);
       const entries = filterByProperty(Array.isArray(entriesData) ? entriesData : (entriesData.entries || []));
@@ -714,9 +720,10 @@ async function loadEntries() {
   const status = $("#entryStatus").value;
   box.innerHTML = '<div class="loading">Betöltés…</div>';
   try {
-    const data = await mcpCall("list_entries", { status, limit: 50, ...periodArgs() });
+    const data = await mcpCall("list_entries", { status, limit: ENTRY_LIMIT, ...periodArgs() });
     setConn("ok");
-    const list = filterByProperty(Array.isArray(data) ? data : (data.entries || []));
+    const rawList = Array.isArray(data) ? data : (data.entries || []);
+    const list = filterByProperty(rawList);
     lastData.entries = list;
     if (!list.length) {
       box.innerHTML = '<div class="empty">' +
@@ -743,6 +750,10 @@ async function loadEntries() {
       tb.appendChild(tr);
     });
     tbl.appendChild(tb); box.innerHTML = ""; box.appendChild(tbl);
+    box.appendChild(el("div", "foot-note", list.length + " tétel" +
+      (periodActive() ? " · időszak: " + periodLabel() : "") +
+      (propertyActive() ? " · szállás: " + propLabel(propertyFilter.code) : "")));
+    truncNote(box, rawList.length);
   } catch (e) { setConn("err"); errorBox(box, e); }
 }
 
@@ -786,7 +797,7 @@ async function loadCapital() {
     // a szállás-szűrő viszont igen (lásd lent).
     const [ledger, entriesData] = await Promise.all([
       mcpCall("ledger_summary"),
-      mcpCall("list_entries", { status: "approved", limit: 300 })
+      mcpCall("list_entries", { status: "approved", limit: ENTRY_LIMIT })
     ]);
     setConn("ok");
     const ledgerRows = Array.isArray(ledger) ? ledger : (ledger.accounts || ledger.rows || []);
@@ -904,6 +915,7 @@ async function loadCapital() {
       (propertyActive() ? "Szállás-szűrve: " + propLabel(propertyFilter.code) + ". " : "") +
       "A forrás–felhasználás párosítás a tételek megjelölésén alapul, nem banki pénzáramlás-követésen. " +
       "A 11-es fejlesztésre még nincs értékcsökkenés elszámolva; a jacuzzi écs-je 5 éves lineáris leírással fut."));
+    truncNote(box, (Array.isArray(entriesData) ? entriesData : (entriesData.entries || [])).length);
   } catch (e) { setConn("err"); errorBox(box, e); }
 }
 
@@ -1001,7 +1013,7 @@ async function loadBilling() {
   const box = $("#billingBody");
   box.innerHTML = '<div class="loading">Betöltés…</div>';
   try {
-    const data = await mcpCall("list_entries", { status: "approved", limit: 300, ...periodArgs() });
+    const data = await mcpCall("list_entries", { status: "approved", limit: ENTRY_LIMIT, ...periodArgs() });
     setConn("ok");
     const entries = filterByProperty(Array.isArray(data) ? data : (data.entries || []));
     const bookingRows = entries.map(billingRowOf).filter(Boolean);
@@ -1099,7 +1111,7 @@ async function loadBilling() {
    381↔382 átvezetés és pénzmozgás nélküli tétel (pl. écs) kimarad.
    Az időszak- és a szállás-szűrő erre a fülre is vonatkozik; nyitó egyenleg 0.
    ========================================================================= */
-const CF_LIMIT = 1000;
+const CF_LIMIT = ENTRY_LIMIT;
 const CASH_ACCS = { "381": "Bank (381)", "382": "Pénztár (382)" };
 const CF_CATS = [
   { key: "rev",    label: "Működési bevétel" },
