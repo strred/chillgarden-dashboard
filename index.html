@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdnjs.cloudflare.com 'sha256-BlhRlMIE3l6YIyd4nBlrTubdO47qenSVnVtF7AntT5A='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://*.up.railway.app; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdnjs.cloudflare.com 'sha256-R/FADVhgcD+mdZ6HufXRYJXZHMWWtSVgxvPnm9ntXRk='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://*.up.railway.app; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <title>Chill Garden – Könyvelési műszerfal</title>
@@ -249,11 +249,11 @@
 
   <main>
     <nav class="tabs">
-      <button data-view="summary" class="active">Főkönyvi kivonat</button>
+      <button data-view="cashflow" class="active">Pénzforgalom</button>
+      <button data-view="capital">Beruházások és hitelek</button>
+      <button data-view="summary">Főkönyvi kivonat</button>
       <button data-view="pending">Jóváhagyásra vár<span class="badge" id="pendBadge" style="display:none">0</span></button>
       <button data-view="entries">Tételek</button>
-      <button data-view="capital">Beruházások és hitelek</button>
-      <button data-view="cashflow">Pénzforgalom</button>
       <button data-view="billing">Számlázó</button>
     </nav>
 
@@ -278,7 +278,7 @@
     <div class="foot-note" id="propNote" style="display:none;margin:-12px 0 20px"></div>
 
     <!-- Summary -->
-    <section class="view active" id="view-summary">
+    <section class="view" id="view-summary">
       <h2 class="view-title">Főkönyvi kivonat</h2>
       <p class="view-desc">Számlánkénti egyenlegek a jóváhagyott tételekből.</p>
       <div class="toolbar">
@@ -329,7 +329,7 @@
     </section>
 
     <!-- Cashflow: pénzforgalmi kimutatás (cash-alap, élő adatokból) -->
-    <section class="view" id="view-cashflow">
+    <section class="view active" id="view-cashflow">
       <h2 class="view-title">Pénzforgalom</h2>
       <p class="view-desc">Cash-alapú kimutatás a bank (381) és pénztár (382) mozgásaiból — működési, beruházási és finanszírozási bontásban.</p>
       <div class="toolbar">
@@ -1473,7 +1473,7 @@ function showView(name) {
 function enterApp() {
   $("#setupScreen").style.display = "none";
   $("#appShell").classList.add("active");
-  loadSummary();
+  loadCashflow();
   loadPending(); // a badge frissítéséhez a háttérben
 }
 
